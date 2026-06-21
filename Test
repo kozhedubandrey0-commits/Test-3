@@ -1,0 +1,77 @@
+--[[
+Delta-скрипт для дублирования семян (невизуально)
+Игра: Grow a Garden 2
+Тип поиска: Dword (или Qword)
+--]]
+
+-- ID семян (уточнить под вашу версию)
+local SEEDS = {
+  ["sunflower"] = 1,
+  ["rose"] = 2,
+  ["tulip"] = 3,
+  ["cactus"] = 4,
+  ["mushroom"] = 5,
+  ["magic"] = 6
+}
+
+-- 1. Поиск количества выделенного семени
+function findSeedCount()
+  gg.clearResults()
+  gg.setRanges(gg.REGION_ANONYMOUS)
+  gg.searchNumber("1~999", gg.TYPE_DWORD, false, gg.SIGN_EQUAL, 0, -1)
+  local results = gg.getResults(100)
+  return results
+end
+
+-- 2. Фильтрация — поиск структуры рядом (количество + ID)
+function locateSeedStructure(countResults)
+  local candidates = {}
+  for i, v in ipairs(countResults) do
+    -- ID обычно лежит в соседнем Dword (+4 или -4)
+    local idAddr = v.address + 4
+    local idValue = gg.getValues({{address = idAddr, flags = gg.TYPE_DWORD}})[1].value
+    if idValue > 0 and idValue < 100 then -- ID семян в разумном диапазоне
+      table.insert(candidates, {countAddr = v.address, count = v.value, idAddr = idAddr, id = idValue})
+    end
+  end
+  return candidates
+end
+
+-- 3. Замена ID на нужный
+function changeSeed(seedStruct, newID)
+  gg.setValues({{address = seedStruct.idAddr, flags = gg.TYPE_DWORD, value = newID}})
+  gg.toast("ID изменён на " .. newID .. ". Посадите семя!")
+end
+
+-- 4. Главное меню
+function menu()
+  local choice = gg.choice({
+    "1. Найти выбранное семя",
+    "2. Дублировать в Подсолнух (Sunflower)",
+    "3. Дублировать в Розу (Rose)",
+    "4. Дублировать в Кактус (Cactus)",
+    "5. Выход"
+  }, nil, "Что дублируем?")
+
+  if choice == 1 then
+    selectedSeed = locateSeedStructure(findSeedCount())
+    gg.alert("Найдено структур: " .. #selectedSeed)
+  elseif choice >= 2 and choice <= 4 then
+    if selectedSeed and #selectedSeed > 0 then
+      local newID = choice -- подставить реальные ID
+      changeSeed(selectedSeed[1], newID)
+    else
+      gg.alert("Сначала найдите семя (пункт 1)")
+    end
+  end
+end
+
+-- Запуск
+selectedSeed = {}
+while true do
+  if gg.isVisible() then
+    gg.setVisible(false)
+    menu()
+  end
+  gg.sleep(100)
+end
